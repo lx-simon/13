@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import datetime, timezone
+UTC = timezone.utc
 from pathlib import Path
 
 from kama_claude.core.task.model import Task, TaskStatus

@@ -34,7 +34,8 @@ class TraceWriter:
 
     # 持续从队列读取 record 并追加写入文件
     async def _drain(self) -> None:
-        with open(self._path, "a") as f:
+        # 【修复】Windows 默认编码为 GBK，显式指定 utf-8 避免 emoji 等 Unicode 字符报错
+        with open(self._path, "a", encoding="utf-8") as f:
             while True:
                 record = await self._queue.get()
                 try:

@@ -858,6 +858,9 @@ class KamaTuiApp(App[None]):
         self._break_llm()
 
         if t == "session.waiting_for_input":
+            # 【修复】过滤非本会话的 waiting_for_input（其他 CLI 客户端创建的 session）
+            if event.get("session_id") != self._session_id:
+                return
             self._busy = False
             prompt = self._prompt()
             if prompt is not None:
@@ -868,6 +871,9 @@ class KamaTuiApp(App[None]):
             self._update_header("ready")
 
         elif t == "session.closed":
+            # 【修复】过滤非本会话的 closed（其他 CLI 客户端创建的 session）
+            if event.get("session_id") != self._session_id:
+                return
             self._busy = False
             prompt = self._prompt()
             if prompt is not None:

@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from datetime import UTC, datetime
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import datetime, timezone
+UTC = timezone.utc
 from typing import Any
 
 import anthropic
@@ -46,10 +48,20 @@ class AnthropicProvider:
     # 初始化 Anthropic 客户端；client 可在测试时注入以跳过 API key 检查
     def __init__(self, model: str, client: Any = None) -> None:
         if client is None:
-            api_key = os.environ.get("ANTHROPIC_API_KEY")
+            # 【兼容】优先 ANTHROPIC_API_KEY，其次回退到统一格式的 LLM_API_KEY
+            api_key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("LLM_API_KEY")
             if not api_key:
-                raise SystemExit("ANTHROPIC_API_KEY not set")
-            self._client: Any = anthropic.AsyncAnthropic(api_key=api_key)
+                raise SystemExit("ANTHROPIC_API_KEY or LLM_API_KEY not set")
+            # 【新增】支持通过 LLM_BASE_URL 指向第三方 Anthropic 兼容中转
+            # Anthropic SDK 会自动追加 /v1，若 LLM_BASE_URL 已含 /v1 则去掉
+            base_url = os.environ.get("LLM_BASE_URL")
+            if base_url:
+                base_url = base_url.rstrip("/")
+                if base_url.endswith("/v1"):
+                    base_url = base_url[:-3]
+                self._client: Any = anthropic.AsyncAnthropic(api_key=api_key, base_url=base_url)
+            else:
+                self._client = anthropic.AsyncAnthropic(api_key=api_key)
         else:
             self._client = client
         self._model = model

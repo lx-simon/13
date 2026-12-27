@@ -4,7 +4,8 @@ from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel
 
-type EventHandler = Callable[[BaseModel], Awaitable[None]]
+# 【兼容 Python 3.11】PEP 695 type 语法在 3.11 不支持，改用普通赋值
+EventHandler = Callable[[BaseModel], Awaitable[None]]
 
 
 class EventBus:

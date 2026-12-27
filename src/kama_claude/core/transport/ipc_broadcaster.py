@@ -5,7 +5,9 @@ import fnmatch
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import datetime, timezone
+UTC = timezone.utc
 
 from pydantic import BaseModel
 

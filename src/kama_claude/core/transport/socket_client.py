@@ -8,7 +8,8 @@ from typing import Any
 
 from kama_claude.core.bus.envelope import JsonRpcRequest
 
-type EventHandler = Callable[[dict[str, Any]], Awaitable[None]]
+# 【兼容 Python 3.11】PEP 695 type 语法在 3.11 不支持，改用普通赋值
+EventHandler = Callable[[dict[str, Any]], Awaitable[None]]
 
 _MAX_LINE_BYTES = 64 * 1024 * 1024  # 64 MB per frame，兼容 MCP 大文件工具结果
 

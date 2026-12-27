@@ -5,7 +5,9 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
-from datetime import UTC, datetime
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import datetime, timezone
+UTC = timezone.utc
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -27,7 +29,8 @@ from kama_claude.core.transport.ipc_broadcaster import IpcEventBroadcaster
 
 logger = logging.getLogger(__name__)
 
-type CommandHandler = Callable[[dict[str, Any]], Awaitable[Any]]
+# 【兼容 Python 3.11】PEP 695 type 语法在 3.11 不支持，改用普通赋值
+CommandHandler = Callable[[dict[str, Any]], Awaitable[Any]]
 
 # 每个连接处理协程中，当前正在处理的 writer（供 handler 读取连接上下文）
 _writer_var: ContextVar[asyncio.StreamWriter] = ContextVar("_writer_var")

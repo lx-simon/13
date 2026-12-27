@@ -17,6 +17,10 @@ _DEFAULT_CONFIG_PATH = "~/.kama/config.toml"
 _DEFAULT_MAX_STEPS = 20
 _DEFAULT_MODEL = "claude-sonnet-4-6"
 _DEFAULT_TRACE_FILE = "~/.kama/traces/daemon.jsonl"
+# 【新增】LLM provider 统一配置默认值（兼容 OpenAI 格式）
+_DEFAULT_LLM_PROVIDER = "anthropic"
+_DEFAULT_LLM_API_KEY = ""
+_DEFAULT_LLM_BASE_URL = ""
 
 
 @dataclass
@@ -35,6 +39,10 @@ class AgentConfig:
 class LlmConfig:
     default_model: str = _DEFAULT_MODEL
     router: str = "static"  # "static" | "rule_based" (S4) | "cost_budget" (S6)
+    # 【新增】统一 LLM provider 配置：支持 anthropic 和 openai（兼容格式）
+    provider: str = _DEFAULT_LLM_PROVIDER  # "anthropic" | "openai"
+    api_key: str = _DEFAULT_LLM_API_KEY    # LLM API 密钥
+    base_url: str = _DEFAULT_LLM_BASE_URL  # OpenAI 兼容服务的 base URL
 
 
 @dataclass
@@ -170,7 +178,8 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
         llm = data["llm"]
         if not isinstance(llm, dict):
             raise SystemExit("Config error: [llm] must be a table")
-        unknown_llm: set[str] = set(llm.keys()) - {"default_model", "router"}
+        # 【新增】llm 节支持 provider、api_key、base_url 字段
+        unknown_llm: set[str] = set(llm.keys()) - {"default_model", "router", "provider", "api_key", "base_url"}
         if unknown_llm:
             raise SystemExit(f"Unknown [llm] keys: {', '.join(sorted(unknown_llm))}")
         if "default_model" in llm:
@@ -183,6 +192,21 @@ def _apply_toml(config: KamaConfig, data: dict[str, Any]) -> None:
             if not isinstance(val, str):
                 raise SystemExit("Config error: llm.router must be a string")
             config.llm.router = val
+        if "provider" in llm:
+            val = llm["provider"]
+            if not isinstance(val, str):
+                raise SystemExit("Config error: llm.provider must be a string")
+            config.llm.provider = val
+        if "api_key" in llm:
+            val = llm["api_key"]
+            if not isinstance(val, str):
+                raise SystemExit("Config error: llm.api_key must be a string")
+            config.llm.api_key = val
+        if "base_url" in llm:
+            val = llm["base_url"]
+            if not isinstance(val, str):
+                raise SystemExit("Config error: llm.base_url must be a string")
+            config.llm.base_url = val
 
     if "trace" in data:
         trace = data["trace"]
@@ -402,3 +426,22 @@ def _apply_env(config: KamaConfig) -> None:
             raise SystemExit(
                 f"Config error: KAMA_COMPACT_TOOL_KEEP must be an integer, got: {compact_tool_keep!r}"
             )
+
+    # 【新增】统一 LLM 环境变量配置（LLM_PROVIDER / LLM_API_KEY / LLM_BASE_URL / LLM_DEFAULT_MODEL）
+    llm_provider = os.environ.get("LLM_PROVIDER")
+    if llm_provider is not None:
+        config.llm.provider = llm_provider
+
+    llm_api_key = os.environ.get("LLM_API_KEY")
+    if llm_api_key is not None:
+        config.llm.api_key = llm_api_key
+
+    llm_base_url = os.environ.get("LLM_BASE_URL")
+    if llm_base_url is not None:
+        config.llm.base_url = llm_base_url
+
+    llm_default_model = os.environ.get("LLM_DEFAULT_MODEL")
+    if llm_default_model is not None:
+        config.llm.default_model = llm_default_model
+    # 向后兼容：ANTHROPIC_API_KEY 未设置但 LLM_API_KEY 已设置时无需处理
+    # anthropic provider 内部会读取环境变量

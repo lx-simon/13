@@ -6,7 +6,9 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import timezone
+UTC = timezone.utc
 from pathlib import Path
 from typing import Any
 

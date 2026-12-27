@@ -59,7 +59,10 @@ class StdoutPrinter:
         elif t == "run.finished":
             self._ensure_newline()
             elapsed = time.monotonic() - self._run_start
-            print(f"[run] {event.get('status', '')}  {event.get('steps')} steps  {elapsed:.1f}s")
+            status = event.get('status', '')
+            reason = event.get('reason', '')
+            reason_part = f" ({reason})" if reason else ""
+            print(f"[run] {status}{reason_part}  {event.get('steps')} steps  {elapsed:.1f}s")
 
 
 # 异步核心：连接 daemon，订阅事件，触发 run，等待 run.finished

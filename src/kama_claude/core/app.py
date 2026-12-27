@@ -6,8 +6,11 @@ import fnmatch
 import json
 import logging
 import signal
+import sys
 import time
-from datetime import UTC
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import timezone
+UTC = timezone.utc
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +39,7 @@ from kama_claude.core.bus.commands import (
 from kama_claude.core.bus.envelope import EventPushEnvelope
 from kama_claude.core.config import KamaConfig, get_config
 from kama_claude.core.events.bus import EventBus
-from kama_claude.core.llm.provider import AnthropicProvider
+from kama_claude.core.llm import AnthropicProvider, OpenAIProvider
 from kama_claude.core.logging_setup import setup_logging
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.permissions.manager import PermissionManager
@@ -75,7 +78,8 @@ class CoreApp:
         return PongResult(
             server_version=kama_claude.__version__,
             uptime_ms=int((time.monotonic() - self._start_time) * 1000),
-            received_at=datetime.datetime.now(datetime.UTC).isoformat(),
+            # 【兼容 Python 3.11】datetime.UTC → datetime.timezone.utc
+            received_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
 
     # 将 EventBus 事件写入 trace（作为 EventBus 订阅者）
@@ -233,7 +237,15 @@ class CoreApp:
         sessions_root = Path("~/.kama/sessions").expanduser()
         store = SessionStore(sessions_root)
         assert self._config is not None
-        compact_provider = AnthropicProvider(self._config.llm.default_model)
+        # 【新增】根据 llm.provider 配置选择对应的 LLM provider（支持 anthropic / openai）
+        if self._config.llm.provider == "openai":
+            compact_provider = OpenAIProvider(
+                self._config.llm.default_model,
+                api_key=self._config.llm.api_key,
+                base_url=self._config.llm.base_url,
+            )
+        else:
+            compact_provider = AnthropicProvider(self._config.llm.default_model)
 
         self._mcp_manager = McpServerManager()
         if self._config.mcp.servers:
@@ -275,10 +287,28 @@ class CoreApp:
 
         loop = asyncio.get_running_loop()
         shutdown = asyncio.Event()
-        loop.add_signal_handler(signal.SIGINT, shutdown.set)
-        loop.add_signal_handler(signal.SIGTERM, shutdown.set)
+        # 【新增】Windows 下 signal.add_signal_handler 不支持 SIGTERM，使用平台兼容方式
+        if sys.platform == "win32":
+            # Windows: 使用 KeyboardInterrupt 捕获 Ctrl+C，SIGTERM 不可用
+            try:
+                # 注册 SIGINT（Ctrl+C），Windows 支持此信号
+                loop.add_signal_handler(signal.SIGINT, shutdown.set)
+            except (NotImplementedError, ValueError):
+                # 若不支持，通过 KeyboardInterrupt 处理
+                pass
+        else:
+            loop.add_signal_handler(signal.SIGINT, shutdown.set)
+            loop.add_signal_handler(signal.SIGTERM, shutdown.set)
 
-        await shutdown.wait()
+        # Windows 下若没有注册到信号处理器，用 KeyboardInterrupt 作为兜底
+        if sys.platform == "win32":
+            try:
+                await shutdown.wait()
+            except KeyboardInterrupt:
+                shutdown.set()
+                await shutdown.wait()
+        else:
+            await shutdown.wait()
 
         logger.info("shutting down")
         for run_task in list(self._running_runs):

@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+# 【兼容 Python 3.11】datetime.UTC 在 3.11 不存在，用 timezone.utc 替代
+from datetime import datetime, timezone
+UTC = timezone.utc
 from pathlib import Path
 
 from kama_claude.core.bus.events import RunFinishedEvent, RunStartedEvent
@@ -12,8 +14,8 @@ from kama_claude.core.config import KamaConfig
 from kama_claude.core.context import ExecutionContext
 from kama_claude.core.events.bus import EventBus, EventHandler
 from kama_claude.core.events.writer import EventWriter
+from kama_claude.core.llm import AnthropicProvider, OpenAIProvider
 from kama_claude.core.llm.base import LLMProvider
-from kama_claude.core.llm.provider import AnthropicProvider
 from kama_claude.core.loop import AgentLoop
 from kama_claude.core.mcp.server import McpServerManager
 from kama_claude.core.memory.loader import load_context_file
@@ -188,9 +190,17 @@ class AgentRunner:
 
             cancelled = False
             try:
-                provider: LLMProvider = self._provider or AnthropicProvider(
-                    self._config.llm.default_model
-                )
+                # 【新增】根据 llm.provider 配置选择对应的 provider（支持 anthropic / openai）
+                if self._provider is not None:
+                    provider: LLMProvider = self._provider
+                elif self._config.llm.provider == "openai":
+                    provider = OpenAIProvider(
+                        self._config.llm.default_model,
+                        api_key=self._config.llm.api_key,
+                        base_url=self._config.llm.base_url,
+                    )
+                else:
+                    provider = AnthropicProvider(self._config.llm.default_model)
                 if self._trace is not None:
                     provider = TracingProvider(
                         provider,
