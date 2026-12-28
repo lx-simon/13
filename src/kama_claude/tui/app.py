@@ -8,7 +8,6 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-from rich.markdown import Markdown
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -50,7 +49,7 @@ def _param_summary(tool_name: str, params: dict[str, Any], max_len: int = 72) ->
 
 
 class LLMStreamBlock(Static):
-    """在同一个 Static widget 中累积 LLM 流式 token。"""
+    """累积 LLM 输出，流式过程中不刷新，完成后一次性显示纯文本（便于复制）。"""
 
     DEFAULT_CSS = "LLMStreamBlock { padding: 0 2; color: $text; }"
 
@@ -60,20 +59,19 @@ class LLMStreamBlock(Static):
         self._text = ""
         self._finalized = False
 
-    # 追加一个 token 并刷新显示
+    # 追加一个 token（流式过程中不刷新 UI，避免频繁更新导致无法选中文本）
     def append_token(self, token: str) -> None:
         if self._finalized:
             return
         self._text += token
-        self.update(self._text)
 
-    # 将累积文本渲染为 Markdown，供流式块结束后显示
-    def finalize_markdown(self) -> None:
+    # 流式完成后一次性显示纯文本（和 completed/tokens 等 Static 组件格式一致）
+    def finalize_text(self) -> None:
         if self._finalized:
             return
         self._finalized = True
         if self._text.strip():
-            self.update(Markdown(self._text, code_theme="monokai"))
+            self.update(self._text)
 
 
 class ToolCallBlock(Widget):
@@ -604,6 +602,7 @@ class KamaTuiApp(App[None]):
         except Exception:
             pass
 
+
     # 【新增】Ctrl+S 中止当前正在运行的 agent run
     async def action_cancel_run(self) -> None:
         if self._client is None or self._session_id is None or not self._busy:
@@ -730,7 +729,7 @@ class KamaTuiApp(App[None]):
     # 结束当前 LLM 流式块（下一个 token 将开启新块）
     def _break_llm(self) -> None:
         if self._current_llm is not None:
-            self._current_llm.finalize_markdown()
+            self._current_llm.finalize_text()
         self._current_llm = None
 
     # 将选择控件挂载到 Screen 顶层（#prompt 之前），避免 VerticalScroll 争抢焦点
@@ -1083,4 +1082,5 @@ class KamaTuiApp(App[None]):
 # TUI 入口：读取配置并启动 KamaTuiApp
 def run(config: KamaConfig, replay_run_id: str | None = None) -> None:
     app = KamaTuiApp(config.host, config.port, replay_run_id=replay_run_id)
-    app.run()
+    # 【修复】alt_screen=False 让 TUI 在主屏幕缓冲区渲染，允许终端自由选中文本复制
+    app.run(alt_screen=False)
