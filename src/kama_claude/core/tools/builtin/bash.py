@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,6 +10,36 @@ from kama_claude.core.tools.base import BaseTool, ToolResult
 
 _MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
 _DEFAULT_TIMEOUT = 60
+
+
+# 【新增】返回当前平台默认的 shell 执行方式
+# Windows 优先用 PowerShell（支持 ls/cat/grep 等 Unix 别名）
+# 可通过 KAMA_SHELL 环境变量覆盖（如 cmd、bash、pwsh）
+def _get_shell() -> str:
+    explicit = os.environ.get("KAMA_SHELL")
+    if explicit:
+        return explicit
+    if sys.platform == "win32":
+        return "powershell"
+    return "bash"
+
+
+# 【新增】包装命令为适合当前 shell 的格式
+def _wrap_command(command: str) -> list[str] | str:
+    shell = _get_shell()
+    if shell == "powershell":
+        # PowerShell: 用 -Command 执行，支持 ls/cat/grep 等别名
+        return ["powershell", "-NoProfile", "-Command", command]
+    if shell == "cmd":
+        # cmd: 直接传字符串（create_subprocess_shell 会调用 cmd /c）
+        return command
+    # bash / sh / zsh 等: 直接传字符串
+    return command
+
+
+# 【新增】判断是否需要 create_subprocess_exec（传列表）而非 shell（传字符串）
+def _use_exec() -> bool:
+    return _get_shell() == "powershell"
 
 
 class BashParams(BaseModel):
@@ -22,7 +54,8 @@ class BashTool(BaseTool):
     description = (
         "Execute a shell command and return its output (stdout + stderr combined). "
         "Non-interactive only — commands requiring user input will hang and time out. "
-        "Prefer short, focused commands. Output is truncated at 64 KB."
+        "Prefer short, focused commands. Output is truncated at 64 KB. "
+        "On Windows, commands run in PowerShell by default (ls/cat/grep aliases available)."
     )
     input_schema: dict[str, object] = {
         "type": "object",
@@ -46,11 +79,21 @@ class BashTool(BaseTool):
         timeout = p.timeout
 
         try:
-            proc = await asyncio.create_subprocess_shell(
-                command,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.STDOUT,
-            )
+            wrapped = _wrap_command(command)
+            if _use_exec():
+                # 【新增】PowerShell 等需要 exec（参数列表）
+                proc = await asyncio.create_subprocess_exec(
+                    *wrapped,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+            else:
+                # bash / cmd: 用 shell 字符串
+                proc = await asyncio.create_subprocess_shell(
+                    wrapped,  # type: ignore[arg-type]
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
             try:
                 stdout_bytes, _ = await asyncio.wait_for(
                     proc.communicate(), timeout=timeout
