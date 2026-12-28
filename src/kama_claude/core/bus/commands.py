@@ -100,6 +100,17 @@ class SessionCompactResult(BaseModel):
     saved_tokens: int
 
 
+class SessionCancelRunCommand(BaseModel):
+    # 【新增】中止当前 session 正在运行的 agent run
+    type: Literal["session.cancel_run"] = "session.cancel_run"
+    session_id: str
+
+
+class SessionCancelRunResult(BaseModel):
+    ok: bool
+    message: str = ""
+
+
 # 根据 type 字段决定命令类型的判别联合
 Command = Annotated[
     PingCommand
@@ -110,6 +121,7 @@ Command = Annotated[
     | SessionGetHistoryCommand
     | SessionCloseCommand
     | PermissionRespondCommand
-    | SessionCompactCommand,
+    | SessionCompactCommand
+    | SessionCancelRunCommand,
     Discriminator("type"),
 ]

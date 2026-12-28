@@ -53,6 +53,8 @@ class SessionManager:
         self._sessions: dict[str, Session] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._skill_loader = SkillLoader()
+        # 【新增】记录当前 session 中正在运行的 send_message task，用于人工中止
+        self._running_tasks: dict[str, asyncio.Task[Any]] = {}
 
     # 创建新 session 并写入 meta.json
     async def create(self, mode: SessionMode, title: str = "") -> Session:
@@ -123,14 +125,25 @@ class SessionManager:
                     )
 
             runner = self._runner_factory()
-            await runner.run_and_capture(
-                goal,
-                run_id=run_id,
-                session=session,
-                store=self._store,
-                system_prompt_override=system_prompt_override,
-                tool_whitelist=tool_whitelist,
+            # 【新增】将 run 包装为 task，保存到 _running_tasks 以便人工中止
+            run_task = asyncio.create_task(
+                runner.run_and_capture(
+                    goal,
+                    run_id=run_id,
+                    session=session,
+                    store=self._store,
+                    system_prompt_override=system_prompt_override,
+                    tool_whitelist=tool_whitelist,
+                )
             )
+            self._running_tasks[sid] = run_task
+            try:
+                await run_task
+            except asyncio.CancelledError:
+                logger.info("session.run cancelled sid=%s run_id=%s", sid, run_id)
+                raise
+            finally:
+                self._running_tasks.pop(sid, None)
 
             session.updated_at = _now()
             if session.mode == "one_shot":
@@ -159,6 +172,15 @@ class SessionManager:
             session.updated_at = _now()
             self._store.write_meta(session)
             await self._bus.publish(SessionClosedEvent(session_id=sid, ts=session.updated_at))
+
+    # 【新增】中止当前 session 正在运行的 agent run
+    async def cancel_run(self, sid: str) -> tuple[bool, str]:
+        session = self._get_session(sid)
+        run_task = self._running_tasks.get(sid)
+        if run_task is None or run_task.done():
+            return False, "no running task"
+        run_task.cancel()
+        return True, "cancel requested"
 
     # 手动压缩指定 session 的 thread，将摘要持久化写入 thread.jsonl
     async def compact(self, sid: str, focus: str = "") -> Any:

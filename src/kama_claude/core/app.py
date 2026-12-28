@@ -25,6 +25,8 @@ from kama_claude.core.bus.commands import (
     PermissionRespondCommand,
     PermissionRespondResult,
     PongResult,
+    SessionCancelRunCommand,
+    SessionCancelRunResult,
     SessionCloseCommand,
     SessionCloseResult,
     SessionCompactCommand,
@@ -158,6 +160,13 @@ class CoreApp:
         await self._sessions.close(cmd.session_id)
         return SessionCloseResult(status="closed")
 
+    # 【新增】中止当前 session 正在运行的 agent run
+    async def _session_cancel_run_handler(self, params: dict[str, Any]) -> SessionCancelRunResult:
+        assert self._sessions is not None
+        cmd = SessionCancelRunCommand.model_validate(params)
+        ok, message = await self._sessions.cancel_run(cmd.session_id)
+        return SessionCancelRunResult(ok=ok, message=message)
+
     # 注册客户端事件订阅，可选先回放 events.jsonl 历史再接收实时流
     async def _subscribe_handler(self, params: dict[str, Any]) -> EventSubscribeResult:
         cmd = EventSubscribeCommand.model_validate(params)
@@ -280,6 +289,8 @@ class CoreApp:
         server.register("session.close", self._session_close_handler)
         server.register("permission.respond", self._permission_respond_handler)
         server.register("session.compact", self._session_compact_handler)
+        # 【新增】注册 session.cancel_run 命令，用于人工中止 agent run
+        server.register("session.cancel_run", self._session_cancel_run_handler)
 
         addr = await server.start()
         logger.info("kama-core %s listening addr=%s", kama_claude.__version__, addr)

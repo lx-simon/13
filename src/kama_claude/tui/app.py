@@ -468,6 +468,8 @@ class KamaTuiApp(App[None]):
     TITLE = "KamaClaude"
     BINDINGS = [
         Binding("ctrl+q", "quit", "quit"),
+        # 【新增】Ctrl+S 中止当前正在运行的 agent run
+        Binding("ctrl+s", "cancel_run", "stop"),
     ]
     CSS = """
     Screen { background: $background; }
@@ -601,6 +603,22 @@ class KamaTuiApp(App[None]):
                 select._pick(PermissionSelect._CHOICES[select._cursor][0])
         except Exception:
             pass
+
+    # 【新增】Ctrl+S 中止当前正在运行的 agent run
+    async def action_cancel_run(self) -> None:
+        if self._client is None or self._session_id is None or not self._busy:
+            self._append(Static("[dim]no running task to cancel[/dim]", classes="log-line"))
+            return
+        try:
+            result = await self._client.send_command(
+                "session.cancel_run", {"session_id": self._session_id}
+            )
+            self._append(Static(
+                f"[yellow]⚠ run cancelled: {result.get('message', '')}[/yellow]",
+                classes="log-line",
+            ))
+        except (IpcError, RuntimeError, OSError) as e:
+            self._append(Static(f"[red]cancel failed: {e}[/red]", classes="log-line"))
 
     # 退出前尽力关闭当前 session，失败也不阻塞 TUI 退出
     async def action_quit(self) -> None:
