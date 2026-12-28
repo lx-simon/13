@@ -21,7 +21,23 @@ from kama_claude.core.llm.types import LlmResponse, ToolCallBlock, UsageStats
 _MAX_STREAM_RETRIES = 3
 _RETRY_BACKOFF_S = (1.0, 2.0, 4.0)
 
+# 常见 OpenAI 兼容模型的 context window（用于计算 context_pct）
+_MODEL_CONTEXT_WINDOWS: dict[str, int] = {
+    "gpt-4o": 128_000,
+    "gpt-4o-mini": 128_000,
+    "gpt-4-turbo": 128_000,
+    "gpt-4": 8_192,
+    "gpt-3.5-turbo": 16_384,
+    "deepseek-chat": 64_000,
+    "kimi-k2.6": 256_000,
+}
+
 log = logging.getLogger(__name__)
+
+
+# 返回指定模型的最大 context window token 数
+def _context_window(model: str) -> int:
+    return _MODEL_CONTEXT_WINDOWS.get(model, 128_000)
 
 
 # 返回当前 UTC 时间的 ISO 8601 字符串
@@ -196,10 +212,10 @@ class OpenAIProvider(LLMProvider):
         finish_reason = final_message.get("_finish_reason", "stop")
         stop_reason = "tool_use" if tool_calls else ("end_turn" if finish_reason == "stop" else finish_reason)
 
-        # usage 处理
+        # usage 处理（计算 context_pct = input_tokens / model_context_window）
         input_tokens = usage.get("prompt_tokens", 0)
         output_tokens = usage.get("completion_tokens", 0)
-        context_pct = 0.0
+        context_pct = input_tokens / _context_window(self._model)
 
         await bus.publish(
             LlmUsageEvent(
