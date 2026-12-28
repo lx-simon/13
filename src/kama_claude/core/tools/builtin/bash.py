@@ -66,7 +66,12 @@ class BashTool(BaseTool):
         except Exception as exc:
             return ToolResult(content=str(exc), is_error=True, error_type="runtime_error")
 
-        output = stdout_bytes.decode("utf-8", errors="replace")
+        # 先尝试 UTF-8，失败则尝试系统默认编码（Windows 通常是 GBK）
+        try:
+            output = stdout_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            import locale
+            output = stdout_bytes.decode(locale.getencoding(), errors="replace")
         truncated = len(stdout_bytes) > _MAX_OUTPUT_BYTES
         if truncated:
             output = output[:_MAX_OUTPUT_BYTES] + "\n[truncated]"
