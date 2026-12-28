@@ -54,7 +54,8 @@ class TraceConfig:
 
 @dataclass
 class PermissionConfig:
-    timeout_s: float = 60.0  # 审批超时秒数；0 表示不超时
+    # 【调整】从 60s 改为 0s，给用户更充足的审批时间
+    timeout_s: float = 0  # 审批超时秒数；0 表示不超时
 
 
 @dataclass

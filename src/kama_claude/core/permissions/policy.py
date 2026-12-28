@@ -13,16 +13,21 @@ class PermissionDecision(StrEnum):
 
 
 # 检测 bash 命令是否操作 cwd 之外路径的正则规则列表（强制触发 ASK，不可被 allow_patterns 绕过）
-OUTSIDE_CWD_HEURISTICS: list[str] = [
-    r"(^|\s)/[^\s]",              # absolute path
-    r"(^|\s)~",                   # tilde home
-    r"(^|\s)\.\.(/|$|\s)",        # parent traversal
-    r"\$\{?HOME\b",               # $HOME variable
-    r"\$\{?PWD\b",                # $PWD variable
-    r"(^|\s|;|&&|\|\|)cd(\s|$)",  # explicit cd
+# 【调整】去掉 cd 检测——cd 只是切换目录，不读写文件，不应强制弹窗
+# 【新增】兼容 Windows 盘符路径和环境变量
+_OUTSIDE_CWD_HEURISTICS: list[str] = [
+    # Unix 风格
+    r"(^|\s)/[^\s]",              # absolute path（如 /tmp、/etc/passwd）
+    r"(^|\s)~",                   # tilde home（如 ~/.bashrc）
+    r"(^|\s)\.\.(/|$|\s)",        # parent traversal（如 ../config.py）
+    r"\$\{?HOME\b",               # $HOME variable（如 $HOME/.ssh）
+    r"\$\{?PWD\b",                # $PWD variable（如 $PWD/../..）
+    # Windows 风格
+    r"(^|\s)[A-Za-z]:\\",        # Windows 盘符路径（如 C:\tmp、D:\file.txt）
+    r"(^|\s)%[A-Za-z_]+%",        # Windows 环境变量（如 %USERPROFILE%、%HOME%）
 ]
 
-_OUTSIDE_CWD_RE: list[re.Pattern[str]] = [re.compile(p) for p in OUTSIDE_CWD_HEURISTICS]
+_OUTSIDE_CWD_RE: list[re.Pattern[str]] = [re.compile(p) for p in _OUTSIDE_CWD_HEURISTICS]
 
 
 # 判断 bash 命令是否命中 outside-cwd 启发式规则

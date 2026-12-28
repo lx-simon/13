@@ -277,7 +277,8 @@ class PermissionBlock(Static):
 
     def _pending_text(self) -> str:
         preview = f"  [dim]{self._param_preview}[/dim]" if self._param_preview else ""
-        return f"[bold red]? permission[/bold red]  [bold]{self._tool_name}[/bold]{preview}"
+        # 【修复】pending 状态用黄色（非红色，避免误认为是错误）
+        return f"[bold yellow]? permission[/bold yellow]  [bold]{self._tool_name}[/bold]{preview}"
 
     # 将块收缩为单行摘要并发布 Resolved 消息
     def _resolve(self, decision: str) -> None:
