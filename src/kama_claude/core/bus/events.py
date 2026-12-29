@@ -70,6 +70,8 @@ class ToolCallFailedEvent(BaseModel):
     error_message: str
     elapsed_ms: int
     attempt: int = 1  # 1=first attempt, 2=first retry, 3=second retry
+    output: str = ""  # 【新增】完整错误输出（stdout+stderr），便于 REPL 展开显示
+    final: bool = False  # 【新增】True=最终失败不再重试，False=中间重试
     ts: str
 
 
@@ -96,6 +98,14 @@ class LlmModelSelectedEvent(BaseModel):
     run_id: str
     model: str
     strategy: str  # "static" | "rule_based" | "cost_budget"
+    ts: str
+
+
+class LlmThinkingTokenEvent(BaseModel):
+    # 【新增】模型 thinking/reasoning 过程的 token 事件，与 llm.token 分开便于 UI 区分显示
+    type: Literal["llm.thinking_token"] = "llm.thinking_token"
+    run_id: str
+    token: str
     ts: str
 
 
@@ -216,6 +226,7 @@ Event = Annotated[
     | LlmTokenEvent
     | LlmUsageEvent
     | LlmModelSelectedEvent
+    | LlmThinkingTokenEvent
     | LogLineEvent
     | SessionCreatedEvent
     | SessionMessageReceivedEvent

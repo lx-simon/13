@@ -8,6 +8,7 @@
   python run.py              启动 kama-core 守护进程（默认）
   python run.py core         启动 kama-core 守护进程
   python run.py tui          启动 kama-tui 终端界面
+  python run.py repl         启动 Claude Code 风格 REPL
   python run.py cli ping     发送 ping 到守护进程
   python run.py cli chat     启动多轮对话
   python run.py cli run --goal "xxx"  执行单次 agent 任务
@@ -43,6 +44,17 @@ def run_tui() -> None:
     main()
 
 
+def run_repl() -> None:
+    """启动 Claude Code 风格 REPL。"""
+    from kama_claude.cli.commands.repl import cmd_repl
+    from kama_claude.core.config import get_config
+    from kama_claude.core.logging_setup import setup_logging
+
+    config = get_config()
+    setup_logging(config)
+    cmd_repl(config)
+
+
 def run_cli(args: list[str]) -> None:
     """转发到 kama CLI 主入口。"""
     from kama_claude.cli.main import main
@@ -62,8 +74,8 @@ def main() -> None:
         "mode",
         nargs="?",
         default="core",
-        choices=["core", "tui", "cli"],
-        help="启动模式：core(守护进程)|tui(终端界面)|cli(命令行工具)，默认 core",
+        choices=["core", "tui", "repl", "cli"],
+        help="启动模式：core(守护进程)|tui(终端界面)|repl(REPL)|cli(命令行工具)，默认 core",
     )
 
     # 解析 mode，剩余参数留给子系统
@@ -77,6 +89,10 @@ def main() -> None:
         # 清理 sys.argv，去掉 "tui" 参数，防止 TUI 的 argparse 报错
         sys.argv = [sys.argv[0]]
         run_tui()
+    elif parsed.mode == "repl":
+        # 清理 sys.argv
+        sys.argv = [sys.argv[0]]
+        run_repl()
     elif parsed.mode == "cli":
         run_cli(remaining)
     else:

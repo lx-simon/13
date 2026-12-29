@@ -46,6 +46,7 @@ async def _fail(
     elapsed_ms: int,
     *,
     attempt: int = 1,
+    output: str = "",
 ) -> ToolResult:
     await bus.publish(
         ToolCallFailedEvent(
@@ -56,6 +57,8 @@ async def _fail(
             error_message=error_message,
             elapsed_ms=elapsed_ms,
             attempt=attempt,
+            output=output or error_message,  # 【新增】保留完整输出便于 REPL 展开显示
+            final=True,  # 【新增】最终失败标记
             ts=_now(),
         )
     )
@@ -195,6 +198,8 @@ async def invoke_tool(
                     error_message=error_message,
                     elapsed_ms=ms,
                     attempt=attempt,
+                    output=error_message,
+                    final=False,  # 【新增】中间重试，非最终失败
                     ts=_now(),
                 )
             )
@@ -205,6 +210,7 @@ async def invoke_tool(
             bus, run_id, tool_call,
             error_class, error_message, ms,
             attempt=attempt,
+            output=error_message,
         )
 
     # unreachable, but keeps mypy happy

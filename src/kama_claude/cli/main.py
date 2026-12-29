@@ -6,6 +6,7 @@ import sys
 from kama_claude.cli.commands.chat import cmd_chat
 from kama_claude.cli.commands.core import cmd_core_start, cmd_core_status, cmd_core_stop
 from kama_claude.cli.commands.ping import cmd_ping
+from kama_claude.cli.commands.repl import cmd_repl
 from kama_claude.cli.commands.run import cmd_run
 from kama_claude.cli.commands.trace import cmd_trace
 from kama_claude.cli.commands.version import cmd_version
@@ -21,6 +22,7 @@ def main() -> None:
 
     subparsers.add_parser("ping", help="Ping the core daemon")
     subparsers.add_parser("chat", help="Start a multi-turn chat session")
+    subparsers.add_parser("repl", help="Start Claude Code style REPL")
 
     run_parser = subparsers.add_parser("run", help="Run an agent task")
     run_parser.add_argument("--goal", required=True, help="Goal for the agent to accomplish")
@@ -51,6 +53,8 @@ def main() -> None:
         cmd_ping(config)
     elif args.command == "chat":
         cmd_chat(config)
+    elif args.command == "repl":
+        cmd_repl(config)
     elif args.command == "run":
         cmd_run(args.goal, config)
     elif args.command == "core":

@@ -29,7 +29,9 @@ def _wrap_command(command: str) -> list[str] | str:
     shell = _get_shell()
     if shell == "powershell":
         # PowerShell: 用 -Command 执行，支持 ls/cat/grep 等别名
-        return ["powershell", "-NoProfile", "-Command", command]
+        # 【修复】PowerShell Error stream 不走 OS stderr，追加 2>&1 将其重定向到 stdout
+        # 这样 Python asyncio 的 PIPE 才能捕获到错误输出
+        return ["powershell", "-NoProfile", "-Command", f"{command} 2>&1"]
     if shell == "cmd":
         # cmd: 直接传字符串（create_subprocess_shell 会调用 cmd /c）
         return command
@@ -55,7 +57,11 @@ class BashTool(BaseTool):
         "Execute a shell command and return its output (stdout + stderr combined). "
         "Non-interactive only — commands requiring user input will hang and time out. "
         "Prefer short, focused commands. Output is truncated at 64 KB. "
-        "On Windows, commands run in PowerShell by default (ls/cat/grep aliases available)."
+        "IMPORTANT: The current environment is Windows with PowerShell. "
+        "DO NOT use Unix commands like 'find', 'wc', 'grep', 'ls -R'. "
+        "Use PowerShell equivalents instead: Get-ChildItem (gci), Measure-Object, Select-String. "
+        "Use 'python' (NOT 'python3') to invoke Python on Windows. "
+        "The ls/cat/grep PowerShell aliases are available but not all Unix tools are."
     )
     input_schema: dict[str, object] = {
         "type": "object",
